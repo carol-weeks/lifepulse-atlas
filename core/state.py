@@ -68,6 +68,7 @@ class GameState:
         self.tomorrow_focus = "Balanced Day"
         self.event_log = []
         self._late_warned = False
+        self.life_started = False  # True once you choose your life
 
     # ------------------------------------------------------------ saving
     def to_dict(self):
@@ -96,6 +97,9 @@ class GameState:
         for key, value in data.items():
             if key in defaults and key != "world_data":
                 setattr(self, key, value)
+        if "life_started" not in data:
+            # Saves from before life_started existed: a life with history is a real one.
+            self.life_started = bool(self.event_log) or self.day > 1
         # JSON turns (sender, text) pairs into lists; keep them as pairs.
         self.messages = [tuple(m) for m in self.messages]
         # Saved preset cities pick up any updates to the built-in city data.
@@ -115,6 +119,7 @@ class GameState:
         return f"{disp}:00 {suffix}"
 
     def configure_new_life(self, name, stage, city_name):
+        self.life_started = True
         self.player_name = name.strip() or "Alex"
         self.life_stage = stage
         self.set_city(city_name)

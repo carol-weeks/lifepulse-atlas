@@ -312,7 +312,8 @@ class LifePulseAtlasWindow(Gtk.ApplicationWindow):
 
     # ------------------------------------------------------------ saving
     def save_game(self):
-        if not self._ready_to_save:
+        # Only save once a life has really been started.
+        if not self._ready_to_save or not self.state.life_started:
             return
         try:
             self.state.save(SAVE_PATH)
@@ -339,6 +340,11 @@ class LifePulseAtlasWindow(Gtk.ApplicationWindow):
             self.show_message("Your saved life could not be opened",
                               f"The save file was damaged ({exc}). It was kept as {bad}. "
                               "Let's start a new life.")
+            self.prompt_new_life()
+            return
+        if not self.state.life_started:
+            # A blank default life was saved by an older version: just start fresh.
+            self.state = GameState(self.state_data_path)
             self.prompt_new_life()
             return
 

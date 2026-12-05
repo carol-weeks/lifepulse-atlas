@@ -20,3 +20,7 @@ nix --extra-experimental-features "nix-command flakes" run .
 - **Marriage, Shared Household & Co-Parenting:** Get married, move into the same home together, combine finances into a **Joint Household Account**, choose a **9-Day** or **9-Month** pregnancy, and raise children together.
 - **Nightly End-of-Day Questionnaire:** Wrap up every day by logging your mood, sending a goodnight text, setting tomorrow's focus, and reviewing household earnings/spending.
 - **Orca & Keyboard Accessibility:** Full GTK3/ATK accessibility labels, `Alt+1` through `Alt+7` tab shortcuts, and `libcanberra` audio feedback cues.
+
+## License
+
+LifePulse Atlas is free software under the **GNU Affero General Public License v3.0** (AGPL-3.0). See [LICENSE](LICENSE).

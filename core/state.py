@@ -1,5 +1,8 @@
 import json
+import os
 import random
+
+SAVE_VERSION = 1
 
 
 class GameState:
@@ -64,6 +67,41 @@ class GameState:
         self.today_spent = 0.0
         self.tomorrow_focus = "Balanced Day"
         self.event_log = []
+        self._late_warned = False
+
+    # ------------------------------------------------------------ saving
+    def to_dict(self):
+        """Everything about this life, except the built-in world data."""
+        data = {k: v for k, v in vars(self).items() if k != "world_data"}
+        data["save_version"] = SAVE_VERSION
+        return data
+
+    def save(self, path):
+        """Write the save file safely: a crash mid-write never ruins the old save."""
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.to_dict(), f, indent=1, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+
+    def load(self, path):
+        """Restore a saved life. Raises ValueError/OSError if the file is unusable."""
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict) or "player_name" not in data or "city_info" not in data:
+            raise ValueError("not a LifePulse Atlas save file")
+        defaults = vars(self)
+        for key, value in data.items():
+            if key in defaults and key != "world_data":
+                setattr(self, key, value)
+        # JSON turns (sender, text) pairs into lists; keep them as pairs.
+        self.messages = [tuple(m) for m in self.messages]
+        # Saved preset cities pick up any updates to the built-in city data.
+        if self.city_name in self.world_data["preset_cities"]:
+            self.city_info = self.world_data["preset_cities"][self.city_name]
+        self.currency = self.city_info.get("currency", "$")
 
     def log(self, text):
         self.event_log.insert(0, f"[Day {self.day}, {self.format_hour()}] {text}")

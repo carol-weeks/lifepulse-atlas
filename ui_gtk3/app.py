@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import gi
@@ -7,6 +8,11 @@ gi.require_version("Atk", "1.0")
 from gi.repository import Gdk, Gtk
 
 from core.state import GameState
+
+# Your saved life lives outside the program folder, so updating the game never erases it.
+SAVE_PATH = os.path.join(
+    os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"),
+    "lifepulse-atlas-save", "life.json")
 
 
 # Orca does not read a label when its text changes, so results are also spoken
@@ -196,6 +202,7 @@ class LifePulseAtlasWindow(Gtk.ApplicationWindow):
     def __init__(self, app, data_path):
         super().__init__(application=app, title="LifePulse Atlas - Real-Life World Simulator")
         self.set_default_size(900, 640)
+        self.state_data_path = data_path
         self.state = GameState(data_path)
 
         accel = Gtk.AccelGroup()
@@ -240,14 +247,20 @@ class LifePulseAtlasWindow(Gtk.ApplicationWindow):
         self.connect("key-press-event", self._on_key)
         self._last_announcement = ""
 
+        self._save_error_shown = False
+        self._ready_to_save = False
+        self.connect("delete-event", lambda *_: (self.save_game(), False)[1])
+
         self.show_all()
-        self.prompt_new_life()
+        self.start_or_resume()
+        self._ready_to_save = True
         self.refresh_ui()
 
     def announce(self, text, sound="message-new-instant"):
         self.announce_label.set_text(text)
         set_a11y(self.announce_label, f"Announcement: {text}")
         self._last_announcement = text
+        self.save_game()  # some actions (like paying a DMV fee) only announce
         play_cue(sound)
         speak(text)
 
@@ -297,6 +310,93 @@ class LifePulseAtlasWindow(Gtk.ApplicationWindow):
         dlg.destroy()
         return chosen if resp == Gtk.ResponseType.OK else None
 
+    # ------------------------------------------------------------ saving
+    def save_game(self):
+        if not self._ready_to_save:
+            return
+        try:
+            self.state.save(SAVE_PATH)
+        except OSError as exc:
+            if not self._save_error_shown:
+                self._save_error_shown = True
+                self.announce(f"Warning: your life could not be saved ({exc.strerror}).",
+                              sound="dialog-warning")
+
+    def start_or_resume(self):
+        """On startup, offer to resume the saved life, or start a new one."""
+        if not os.path.exists(SAVE_PATH):
+            self.prompt_new_life()
+            return
+        try:
+            self.state.load(SAVE_PATH)
+        except (OSError, ValueError) as exc:
+            bad = SAVE_PATH + ".unreadable"
+            try:
+                os.replace(SAVE_PATH, bad)
+            except OSError:
+                pass
+            self.state = GameState(self.state_data_path)
+            self.show_message("Your saved life could not be opened",
+                              f"The save file was damaged ({exc}). It was kept as {bad}. "
+                              "Let's start a new life.")
+            self.prompt_new_life()
+            return
+
+        s = self.state
+        summary = (f"{s.player_name}, age {s.age}, day {s.day} at {s.format_hour()}, "
+                   f"living in {s.city_name}.")
+        dlg = Gtk.MessageDialog(transient_for=self, modal=True,
+                                message_type=Gtk.MessageType.QUESTION,
+                                buttons=Gtk.ButtonsType.NONE,
+                                text=f"Welcome back, {s.player_name}!")
+        dlg.format_secondary_text(summary + "\n\nDo you want to carry on with this life?")
+        dlg.add_buttons("Start a _new life", Gtk.ResponseType.NO,
+                        "_Resume my life", Gtk.ResponseType.YES)
+        dlg.set_default_response(Gtk.ResponseType.YES)
+        speak(f"Welcome back, {summary} Press Enter to resume your life, "
+              "or Alt N to start a new life.")
+        resp = dlg.run()
+        dlg.destroy()
+        stop_speaking()
+        if resp == Gtk.ResponseType.NO:
+            self.prompt_new_life()
+            return
+        self.rebuild_city_widgets()
+        self.rebuild_contacts()
+        self.refresh_ui()
+        self.announce(f"Welcome back, {s.player_name}! Resumed your life on day {s.day}, "
+                      f"{s.format_hour()}, in {s.city_name}. Your life saves automatically.")
+
+    def show_message(self, title, text):
+        dlg = Gtk.MessageDialog(transient_for=self, modal=True,
+                                message_type=Gtk.MessageType.WARNING,
+                                buttons=Gtk.ButtonsType.OK, text=title)
+        dlg.format_secondary_text(text)
+        speak(f"{title}. {text}")
+        dlg.run()
+        dlg.destroy()
+
+    def confirm_new_life(self):
+        """The Home tab button: starting over replaces the saved life, so ask first."""
+        dlg = Gtk.MessageDialog(transient_for=self, modal=True,
+                                message_type=Gtk.MessageType.WARNING,
+                                buttons=Gtk.ButtonsType.NONE,
+                                text="Start a new life?")
+        dlg.format_secondary_text(
+            f"Your current life as {self.state.player_name} (day {self.state.day}) "
+            "will be replaced and cannot be resumed.")
+        dlg.add_buttons("_Keep my life", Gtk.ResponseType.CANCEL,
+                        "_Start a new life", Gtk.ResponseType.OK)
+        dlg.set_default_response(Gtk.ResponseType.CANCEL)
+        speak(f"Start a new life? Your current life as {self.state.player_name} will be "
+              "replaced. Press Enter to keep your life, or Alt S to start a new one.")
+        resp = dlg.run()
+        dlg.destroy()
+        if resp == Gtk.ResponseType.OK:
+            self.prompt_new_life()
+        else:
+            self.announce("Kept your current life.")
+
     def prompt_new_life(self):
         dlg = NewLifeDialog(self, list(self.state.world_data["preset_cities"].keys()))
         resp = dlg.run()
@@ -306,7 +406,9 @@ class LifePulseAtlasWindow(Gtk.ApplicationWindow):
             self.rebuild_city_widgets()
             self.rebuild_contacts()
             self.refresh_ui()
-            self.announce(f"Started new life in LifePulse Atlas as {name}, {stage}, living in {self.state.city_name}.")
+            self.save_game()
+            self.announce(f"Started new life in LifePulse Atlas as {name}, {stage}, living in {self.state.city_name}. "
+                          "Your life saves automatically.")
         dlg.destroy()
 
     def _build_home_tab(self):
@@ -337,7 +439,7 @@ class LifePulseAtlasWindow(Gtk.ApplicationWindow):
 
         btn_new = Gtk.Button(label="Start New Life / Change Starting Age or Country")
         set_a11y(btn_new, "Start New Life")
-        btn_new.connect("clicked", lambda _: self.prompt_new_life())
+        btn_new.connect("clicked", lambda _: self.confirm_new_life())
         box.pack_start(btn_new, False, False, 0)
 
         self.notebook.append_page(box, Gtk.Label(label="1. Home & Schedule"))
@@ -818,3 +920,6 @@ class LifePulseAtlasWindow(Gtk.ApplicationWindow):
 
         log_buf = self.log_view.get_buffer()
         log_buf.set_text("\n".join(s.event_log))
+
+        # Autosave after every action, so closing the game never loses progress.
+        self.save_game()

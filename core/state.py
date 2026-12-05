@@ -106,10 +106,25 @@ class GameState:
         self.joint_household_cash = 0.0
         self.relationship_status = "Single"
         self.partner_name = None
+        self.relationship_score = 0
         self.living_together = False
         self.shared_finances = False
         self.children = []
         self.is_pregnant = False
+        self.pregnancy_mode = None
+        self.pregnancy_progress = 0
+        self.pregnancy_target = 0
+        # A new life starts fresh: no job, licence, car or schooling from the old one.
+        self.current_job = None
+        self.shifts_worked = 0
+        self.has_permit = False
+        self.has_license = False
+        self.vehicle = None
+        self.monthly_insurance = 0.0
+        self.school_progress = 0
+        self.phone_active = True
+        self.tomorrow_focus = "Balanced Day"
+        self._late_warned = False
         self.day = 1
         self.hour = 8
         self.energy = 100
@@ -194,10 +209,20 @@ class GameState:
         self.today_earned = round(self.today_earned + amount, 2)
         self.log(f"Earned {self.currency}{amount:.2f} from {source}.")
 
+    LAST_HOUR = 26  # 2:00 AM; after that you must sleep
+
+    def too_late(self, hours):
+        """Return a message if an activity of this length would run past 2 AM."""
+        if self.hour + hours > self.LAST_HOUR:
+            return ("It's too late for that now. End the day from the Home tab "
+                    "to answer the nightly questions and sleep.")
+        return None
+
     def advance_time(self, hours, energy_cost=5):
         self.hour += hours
         self.energy = max(0, min(100, self.energy - energy_cost))
-        if self.hour >= 22:
+        if self.hour >= 22 and not getattr(self, "_late_warned", False):
+            self._late_warned = True
             self.log("It is late evening. Open the End-of-Day Questionnaire to wrap up and sleep.")
 
     def select_job(self, job_dict):
@@ -217,6 +242,9 @@ class GameState:
         if not self.current_job:
             return False, "Select a job in the Job Manager first."
         hours = self.current_job["shift_hours"]
+        late = self.too_late(hours)
+        if late:
+            return False, late
         if self.energy < hours * 5:
             return False, "Too exhausted to work a full shift. Rest or complete your End-of-Day sleep."
         pay = self.current_job["hourly_pay"] * hours
@@ -228,6 +256,9 @@ class GameState:
         return True, f"Worked {hours}h as {self.current_job['title']} and earned {self.currency}{pay:.2f}."
 
     def study_school(self):
+        late = self.too_late(3)
+        if late:
+            return False, late
         if self.energy < 15:
             return False, "Not enough energy to study right now."
         gain = 25 if self.tomorrow_focus == "School & Study" else 18
@@ -236,7 +267,9 @@ class GameState:
         msg = f"Studied at {self.city_info['schools'][0]}. Progress: {self.school_progress}%."
         if self.school_progress >= 100:
             self.school_progress = 0
-            if self.education_level in ("Elementary School", "High School", "None"):
+            if self.education_level in ("Elementary School", "None"):
+                self.education_level = "High School"
+            elif self.education_level == "High School":
                 self.education_level = "High School / Trade"
             elif self.education_level == "High School / Trade":
                 self.education_level = "College Degree"
@@ -247,6 +280,9 @@ class GameState:
     def send_text(self, recipient, text):
         if not self.phone_active:
             return False, "Phone service suspended! Pay your carrier bill in the City Directory."
+        if not (recipient or "").strip():
+            return False, "Choose or type who the text is to."
+        recipient = recipient.strip()
         if not text.strip():
             return False, "Message cannot be empty."
         self.messages.append((f"You -> {recipient}", text.strip()))
@@ -262,6 +298,9 @@ class GameState:
     def meet_and_date(self):
         if self.age < 16:
             return False, "Focus on school and friends until you're older!"
+        late = self.too_late(2)
+        if late:
+            return False, late
         if not self.partner_name:
             names = ["Jordan", "Taylor", "Morgan", "Casey", "Riley", "Avery"]
             self.partner_name = random.choice(names)
@@ -319,6 +358,9 @@ class GameState:
     def care_for_child_together(self):
         if not self.children:
             return False, "You don't have children yet."
+        late = self.too_late(2)
+        if late:
+            return False, late
         if self.energy < 12:
             return False, "Too tired right now—get some rest first."
         for child in self.children:
@@ -346,6 +388,7 @@ class GameState:
         self.day += 1
         self.hour = 8
         self.energy = 100
+        self._late_warned = False
         if tomorrow_focus == "Rest & Self-Care":
             self.mental_health = min(100, self.mental_health + 12)
 

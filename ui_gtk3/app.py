@@ -1,11 +1,36 @@
+import shutil
 import subprocess
 import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Atk", "1.0")
-from gi.repository import Gtk
+from gi.repository import Gdk, Gtk
 
 from core.state import GameState
+
+
+# Orca does not read a label when its text changes, so results are also spoken
+# through Speech Dispatcher (the same speech system Orca uses) or eSpeak NG.
+SPEECH = next((p for p in ("spd-say", "espeak-ng", "espeak") if shutil.which(p)), None)
+
+
+def speak(text):
+    if not SPEECH or not text:
+        return
+    cmd = [SPEECH, "-P", "message", text] if SPEECH == "spd-say" else [SPEECH, text]
+    try:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+def stop_speaking():
+    if SPEECH == "spd-say":
+        try:
+            subprocess.Popen(["spd-say", "-S"], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
 
 
 def set_a11y(widget, name, description=None):
@@ -30,7 +55,8 @@ def play_cue(event_id="message-new-instant"):
 class NewLifeDialog(Gtk.Dialog):
     def __init__(self, parent, preset_cities):
         super().__init__(title="LifePulse Atlas - Start Your Life", transient_for=parent, flags=0)
-        self.add_buttons(Gtk.STOCK_OK, Gtk.ResponseType.OK)
+        self.add_buttons("_Start my life", Gtk.ResponseType.OK)
+        self.set_default_response(Gtk.ResponseType.OK)
         self.set_default_size(460, 340)
 
         box = self.get_content_area()
@@ -91,7 +117,8 @@ class NewLifeDialog(Gtk.Dialog):
 class EndOfDayDialog(Gtk.Dialog):
     def __init__(self, parent, state: GameState):
         super().__init__(title=f"LifePulse Atlas - End of Day {state.day} Questionnaire", transient_for=parent, flags=0)
-        self.add_buttons("Finish Day & Sleep", Gtk.ResponseType.OK, "Cancel", Gtk.ResponseType.CANCEL)
+        self.add_buttons("_Finish Day & Sleep", Gtk.ResponseType.OK, "_Cancel", Gtk.ResponseType.CANCEL)
+        self.set_default_response(Gtk.ResponseType.OK)
         self.set_default_size(500, 420)
 
         box = self.get_content_area()
@@ -187,7 +214,7 @@ class LifePulseAtlasWindow(Gtk.ApplicationWindow):
         set_a11y(self.status_label, "Character and Household Status Bar")
         root.pack_start(self.status_label, False, False, 0)
 
-        self.announce_label = Gtk.Label(label="Welcome to LifePulse Atlas. Use Tab or Alt+1 through Alt+7 to navigate Smartphone Apps.")
+        self.announce_label = Gtk.Label(label="Welcome to LifePulse Atlas. Use Tab or Alt+1 through Alt+7 to move between apps. F2 repeats the last message, Escape stops speech.")
         self.announce_label.set_xalign(0)
         self.announce_label.set_line_wrap(True)
         set_a11y(self.announce_label, "Latest Action Feedback")
@@ -209,6 +236,10 @@ class LifePulseAtlasWindow(Gtk.ApplicationWindow):
             key, mod = Gtk.accelerator_parse(f"<Alt>{i+1}")
             accel.connect(key, mod, Gtk.AccelFlags.VISIBLE, lambda a, b, c, d, idx=i: self.notebook.set_current_page(idx))
 
+        # Escape stops speech; F2 repeats the last announcement.
+        self.connect("key-press-event", self._on_key)
+        self._last_announcement = ""
+
         self.show_all()
         self.prompt_new_life()
         self.refresh_ui()
@@ -216,7 +247,55 @@ class LifePulseAtlasWindow(Gtk.ApplicationWindow):
     def announce(self, text, sound="message-new-instant"):
         self.announce_label.set_text(text)
         set_a11y(self.announce_label, f"Announcement: {text}")
+        self._last_announcement = text
         play_cue(sound)
+        speak(text)
+
+    def _on_key(self, _w, event):
+        if event.keyval == Gdk.KEY_Escape:
+            stop_speaking()
+            return True
+        if event.keyval == Gdk.KEY_F2:
+            speak(self._last_announcement or "Nothing to repeat yet.")
+            return True
+        return False
+
+    def rebuild_contacts(self):
+        """Text recipients: Mom, Best Friend and your partner, each listed once."""
+        current = self.msg_to.get_active_text()
+        self.msg_to.remove_all()
+        contacts = ["Mom", "Best Friend"]
+        if self.state.partner_name:
+            contacts.insert(0, self.state.partner_name)
+        for c in contacts:
+            self.msg_to.append_text(c)
+        self.msg_to.set_active(contacts.index(current) if current in contacts else 0)
+
+    def ask_question(self, title, number, total, question, options):
+        """One DMV question. Returns the chosen index, or None if the test is abandoned."""
+        dlg = Gtk.Dialog(title=f"{title} {number} of {total}", transient_for=self, flags=0)
+        dlg.add_buttons("_Quit test", Gtk.ResponseType.CANCEL, "_Next", Gtk.ResponseType.OK)
+        dlg.set_default_response(Gtk.ResponseType.OK)
+        box = dlg.get_content_area()
+        box.set_spacing(8)
+        for side in ("top", "bottom", "start", "end"):
+            getattr(box, f"set_margin_{side}")(10)
+        lbl = Gtk.Label(label=question)
+        lbl.set_line_wrap(True)
+        lbl.set_xalign(0)
+        box.pack_start(lbl, False, False, 0)
+        rbs = []
+        for opt in options:
+            rb = Gtk.RadioButton.new_with_label_from_widget(rbs[0] if rbs else None, opt)
+            rbs.append(rb)
+            box.pack_start(rb, False, False, 0)
+        dlg.show_all()
+        rbs[0].grab_focus()
+        speak(f"Question {number} of {total}. {question} Use the arrow keys to choose, then press Enter.")
+        resp = dlg.run()
+        chosen = next((idx for idx, rb in enumerate(rbs) if rb.get_active()), 0)
+        dlg.destroy()
+        return chosen if resp == Gtk.ResponseType.OK else None
 
     def prompt_new_life(self):
         dlg = NewLifeDialog(self, list(self.state.world_data["preset_cities"].keys()))
@@ -225,6 +304,7 @@ class LifePulseAtlasWindow(Gtk.ApplicationWindow):
             name, stage, city = dlg.get_choices()
             self.state.configure_new_life(name, stage, city)
             self.rebuild_city_widgets()
+            self.rebuild_contacts()
             self.refresh_ui()
             self.announce(f"Started new life in LifePulse Atlas as {name}, {stage}, living in {self.state.city_name}.")
         dlg.destroy()
@@ -532,6 +612,10 @@ class LifePulseAtlasWindow(Gtk.ApplicationWindow):
             self.announce(f"Now banking with {b['name']}.")
 
     def on_visit_mall(self, _):
+        late = self.state.too_late(2)
+        if late:
+            self.announce(late)
+            return
         ok, msg = self.state.spend_money(60, f"shopping at {self.state.city_info['mall']}")
         if ok:
             self.state.mental_health = min(100, self.state.mental_health + 10)
@@ -562,34 +646,21 @@ class LifePulseAtlasWindow(Gtk.ApplicationWindow):
             return
 
         score = 0
-        for i, q in enumerate(self.state.world_data["dmv_questions"], 1):
-            dlg = Gtk.Dialog(title=f"DMV Written Question {i}", transient_for=self, flags=0)
-            dlg.add_buttons(Gtk.STOCK_OK, Gtk.ResponseType.OK)
-            box = dlg.get_content_area()
-            box.set_spacing(8)
-            box.set_margin_top(10)
-            box.set_margin_start(10)
-            box.set_margin_end(10)
-            lbl = Gtk.Label(label=q["question"])
-            lbl.set_line_wrap(True)
-            box.pack_start(lbl, False, False, 0)
-            rbs = []
-            for opt in q["options"]:
-                rb = Gtk.RadioButton.new_with_label_from_widget(rbs[0] if rbs else None, opt)
-                rbs.append(rb)
-                box.pack_start(rb, False, False, 0)
-            dlg.show_all()
-            dlg.run()
-            chosen = next((idx for idx, rb in enumerate(rbs) if rb.get_active()), 0)
+        questions = self.state.world_data["dmv_questions"]
+        total = len(questions)
+        for i, q in enumerate(questions, 1):
+            chosen = self.ask_question("DMV Written Question", i, total, q["question"], q["options"])
+            if chosen is None:
+                self.announce("You left the written test. The fee is not refunded. You can try again any time.")
+                return
             if chosen == q["answer_index"]:
                 score += 1
-            dlg.destroy()
 
-        if score >= 2:
+        if score * 3 >= total * 2:
             self.state.has_permit = True
-            res = f"Passed DMV Written Test ({score}/3)! You earned your Learner's Permit."
+            res = f"Passed DMV Written Test ({score}/{total})! You earned your Learner's Permit."
         else:
-            res = f"Scored {score}/3 on the DMV Written Test. Study road rules and try again!"
+            res = f"Scored {score}/{total} on the DMV Written Test. Study road rules and try again!"
         self.state.log(res)
         self.refresh_ui()
         self.announce(res)
@@ -604,28 +675,14 @@ class LifePulseAtlasWindow(Gtk.ApplicationWindow):
             return
 
         score = 0
-        for i, sc in enumerate(self.state.world_data["road_test_scenarios"], 1):
-            dlg = Gtk.Dialog(title=f"DMV Road Test Scenario {i}", transient_for=self, flags=0)
-            dlg.add_buttons(Gtk.STOCK_OK, Gtk.ResponseType.OK)
-            box = dlg.get_content_area()
-            box.set_spacing(8)
-            box.set_margin_top(10)
-            box.set_margin_start(10)
-            box.set_margin_end(10)
-            lbl = Gtk.Label(label=sc["prompt"])
-            lbl.set_line_wrap(True)
-            box.pack_start(lbl, False, False, 0)
-            rbs = []
-            for opt in sc["options"]:
-                rb = Gtk.RadioButton.new_with_label_from_widget(rbs[0] if rbs else None, opt)
-                rbs.append(rb)
-                box.pack_start(rb, False, False, 0)
-            dlg.show_all()
-            dlg.run()
-            chosen = next((idx for idx, rb in enumerate(rbs) if rb.get_active()), 0)
+        scenarios = self.state.world_data["road_test_scenarios"]
+        for i, sc in enumerate(scenarios, 1):
+            chosen = self.ask_question("DMV Road Test Scenario", i, len(scenarios), sc["prompt"], sc["options"])
+            if chosen is None:
+                self.announce("You left the road test. The fee is not refunded. You can try again any time.")
+                return
             if chosen == sc["answer_index"]:
                 score += 1
-            dlg.destroy()
 
         if score == len(self.state.world_data["road_test_scenarios"]):
             self.state.has_license = True
@@ -654,8 +711,7 @@ class LifePulseAtlasWindow(Gtk.ApplicationWindow):
 
     def on_date(self, _):
         _, msg = self.state.meet_and_date()
-        if self.state.partner_name:
-            self.msg_to.append_text(self.state.partner_name)
+        self.rebuild_contacts()
         self.refresh_ui()
         self.announce(msg)
 

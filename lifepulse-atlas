@@ -1,0 +1,5 @@
+#!/bin/sh
+# Starts LifePulse Atlas through nix-shell so GTK3 is available on NixOS.
+HERE="$(cd "$(dirname "$0")" && pwd)"
+cd "$HERE"
+exec nix-shell "$HERE/shell.nix" --run "python3 '$HERE/main.py'"

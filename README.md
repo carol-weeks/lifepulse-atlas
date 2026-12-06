@@ -37,3 +37,8 @@ The `mobile/` folder has LifePulse Atlas for phones: the same life, rebuilt in H
 ## License
 
 LifePulse Atlas is free software under the **GNU Affero General Public License v3.0** (AGPL-3.0). See [LICENSE](LICENSE).
+
+## Voices
+
+The desktop app can speak with any English voice in Speech Dispatcher (such as OpenEVV and RHVoice) or
+with classic eSpeak. Choose one in the "Voice for all my apps" list. Your choice works in all the apps.

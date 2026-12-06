@@ -1,5 +1,4 @@
 import os
-import shutil
 import subprocess
 import gi
 
@@ -8,6 +7,7 @@ gi.require_version("Atk", "1.0")
 from gi.repository import Gdk, Gtk
 
 from core.state import GameState
+from ui_gtk3 import app_voices
 
 # Your saved life lives outside the program folder, so updating the game never erases it.
 SAVE_PATH = os.path.join(
@@ -16,27 +16,14 @@ SAVE_PATH = os.path.join(
 
 
 # Orca does not read a label when its text changes, so results are also spoken
-# through Speech Dispatcher (the same speech system Orca uses) or eSpeak NG.
-SPEECH = next((p for p in ("spd-say", "espeak-ng", "espeak") if shutil.which(p)), None)
-
-
+# with the voice chosen in app_voices (Speech Dispatcher or eSpeak NG).
 def speak(text):
-    if not SPEECH or not text:
-        return
-    cmd = [SPEECH, "-P", "message", text] if SPEECH == "spd-say" else [SPEECH, text]
-    try:
-        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except OSError:
-        pass
+    if text:
+        app_voices.start(text)
 
 
 def stop_speaking():
-    if SPEECH == "spd-say":
-        try:
-            subprocess.Popen(["spd-say", "-S"], stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL)
-        except OSError:
-            pass
+    app_voices.stop_all()
 
 
 def set_a11y(widget, name, description=None):
@@ -227,6 +214,7 @@ class LifePulseAtlasWindow(Gtk.ApplicationWindow):
         set_a11y(self.announce_label, "Latest Action Feedback")
         root.pack_start(self.announce_label, False, False, 0)
 
+        root.pack_end(app_voices.voice_row(), False, False, 0)
         self.notebook = Gtk.Notebook()
         set_a11y(self.notebook, "LifePulse Smartphone Apps")
         root.pack_start(self.notebook, True, True, 0)

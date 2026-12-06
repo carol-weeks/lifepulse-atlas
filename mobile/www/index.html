@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LifePulse Atlas</title>
+<meta name="description" content="Accessible real-life simulator for blind and sighted players">
+<meta name="theme-color" content="#1e88c8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LifePulse">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>💓 LifePulse Atlas</h1>
+  <p id="bar-line" class="bar-line"></p>
+  <!-- Latest message. TalkBack and VoiceOver announce it when it changes. -->
+  <p id="status" class="status" role="status" aria-live="polite" aria-atomic="true">Welcome to LifePulse Atlas!</p>
+</header>
+
+<nav aria-label="Life sections">
+  <ul id="tabs" class="tabs">
+    <li><button type="button" data-tab="home" aria-current="page">🏠 Home</button></li>
+    <li><button type="button" data-tab="jobs">💼 Jobs</button></li>
+    <li><button type="button" data-tab="city">🌎 City</button></li>
+    <li><button type="button" data-tab="dmv">🚗 DMV and Cars</button></li>
+    <li><button type="button" data-tab="family">💞 Family</button></li>
+    <li><button type="button" data-tab="texts">💬 Texts</button></li>
+    <li><button type="button" data-tab="log">📜 Life Log</button></li>
+    <li><button type="button" data-tab="settings">⚙️ Settings</button></li>
+  </ul>
+</nav>
+
+<main id="main">
+  <section id="home" aria-labelledby="h-home">
+    <h2 id="h-home" tabindex="-1">Home and Schedule</h2>
+    <dl id="summary" class="summary"></dl>
+    <p id="streak" class="big-text"></p>
+    <figure class="quote-box">
+      <figcaption>Quote of the day</figcaption>
+      <blockquote id="quote"></blockquote>
+    </figure>
+    <div class="grid">
+      <button type="button" data-act="work">💼 Work a shift</button>
+      <button type="button" data-act="study">📚 Go to school or study (3 hours)</button>
+      <button type="button" data-act="endDay">🌙 End the day and sleep</button>
+      <button type="button" data-act="status">🔊 Read my status</button>
+      <button type="button" data-act="daily">🔥 Daily quote and streak</button>
+      <button type="button" data-act="dailySound">🎵 Play today's sound</button>
+      <button type="button" data-act="newLife">🔄 Start a new life</button>
+      <button type="button" data-act="help">❓ Help</button>
+    </div>
+  </section>
+
+  <section id="jobs" aria-labelledby="h-jobs" hidden>
+    <h2 id="h-jobs" tabindex="-1">Jobs</h2>
+    <p id="job-now" class="lead"></p>
+    <p>Choose a career. Each button says the pay, shift length and what you need.</p>
+    <div id="job-list" class="grid"></div>
+  </section>
+
+  <section id="city" aria-labelledby="h-city" hidden>
+    <h2 id="h-city" tabindex="-1">City, phone, bank and mall</h2>
+    <p id="city-info" class="lead"></p>
+    <h3>Phone carrier</h3>
+    <div id="carrier-list" class="grid"></div>
+    <h3>Bank</h3>
+    <div id="bank-list" class="grid"></div>
+    <h3>Shopping</h3>
+    <div class="grid"><button type="button" data-act="mall" id="mall-btn">🛍️ Visit the mall</button></div>
+    <h3>Move to a new city ($500)</h3>
+    <div id="move-list" class="grid"></div>
+    <form id="move-form" class="field">
+      <label for="move-city">Or type any city and country</label>
+      <div class="entry-row">
+        <input id="move-city" autocomplete="off" placeholder="For example: Chicago, IL, USA">
+        <button type="submit">Move there</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="dmv" aria-labelledby="h-dmv" hidden>
+    <h2 id="h-dmv" tabindex="-1">DMV and car dealership</h2>
+    <p id="dmv-status" class="lead"></p>
+    <div class="grid">
+      <button type="button" data-act="permitTest">📝 Take the written permit test ($25)</button>
+      <button type="button" data-act="roadTest">🚦 Take the road test ($40)</button>
+    </div>
+    <h3 id="dealer-name">Car dealership</h3>
+    <div id="car-list" class="grid"></div>
+  </section>
+
+  <section id="family" aria-labelledby="h-family" hidden>
+    <h2 id="h-family" tabindex="-1">Marriage and family</h2>
+    <div id="family-status" class="lead"></div>
+    <div class="grid">
+      <button type="button" data-act="date">💐 Meet someone or go on a date (2 hours)</button>
+      <button type="button" data-act="marry">💍 Get married and move in together (needs a bond of 70)</button>
+      <button type="button" data-act="baby9d">🍼 Have a baby: 9-day fast track</button>
+      <button type="button" data-act="baby9m">👶 Have a baby: 9-month realistic</button>
+      <button type="button" data-act="parent">🧸 Care for your children together (2 hours)</button>
+    </div>
+  </section>
+
+  <section id="texts" aria-labelledby="h-texts" hidden>
+    <h2 id="h-texts" tabindex="-1">Cell phone texts</h2>
+    <form id="text-form">
+      <div class="field">
+        <label for="text-to">Send to</label>
+        <select id="text-to"></select>
+      </div>
+      <div class="field">
+        <label for="text-body">Message</label>
+        <div class="entry-row">
+          <input id="text-body" autocomplete="off" placeholder="Type your text message">
+          <button type="submit">Send text</button>
+        </div>
+      </div>
+    </form>
+    <h3>Messages, newest first</h3>
+    <ol id="text-list" class="texts" reversed></ol>
+  </section>
+
+  <section id="log" aria-labelledby="h-log" hidden>
+    <h2 id="h-log" tabindex="-1">Life event log, newest first</h2>
+    <ol id="log-list" class="log"></ol>
+  </section>
+
+  <section id="settings" aria-labelledby="h-settings" hidden>
+    <h2 id="h-settings" tabindex="-1">Settings</h2>
+    <div class="setting">
+      <input type="checkbox" id="opt-speech">
+      <label for="opt-speech">Read messages aloud with the LifePulse voice</label>
+    </div>
+    <p class="hint" id="speech-hint">Turn this off if you use TalkBack or VoiceOver, so you only hear one voice.</p>
+    <div class="setting">
+      <input type="checkbox" id="opt-sounds">
+      <label for="opt-sounds">Sound effects and the daily sound</label>
+    </div>
+    <div class="setting">
+      <input type="checkbox" id="opt-large">
+      <label for="opt-large">Large text</label>
+    </div>
+    <div class="setting">
+      <input type="checkbox" id="opt-contrast">
+      <label for="opt-contrast">High contrast colors (yellow on black)</label>
+    </div>
+    <div class="setting column">
+      <label for="opt-rate">Voice speed</label>
+      <input type="range" id="opt-rate" min="0.5" max="2" step="0.1" value="1" aria-describedby="rate-out">
+      <output id="rate-out" for="opt-rate">1.0 times normal speed</output>
+    </div>
+    <h3>Tips</h3>
+    <ul class="tips">
+      <li>Every result is read by TalkBack and VoiceOver. Use Read my status on Home to hear everything about your life.</li>
+      <li>Your life saves automatically after every action.</li>
+      <li>Open the app every day to grow your daily streak and earn a cash bonus. Each day also has its own quote and sound.</li>
+    </ul>
+  </section>
+</main>
+
+<dialog id="dlg" aria-labelledby="dlg-title">
+  <h2 id="dlg-title" tabindex="-1"></h2>
+  <p id="dlg-live" class="dlg-live" role="status" aria-live="polite" aria-atomic="true"></p>
+  <div id="dlg-body"></div>
+  <button type="button" id="dlg-close" class="close">Close</button>
+</dialog>
+
+<script src="data.js"></script>
+<script src="sounds.js"></script>
+<script src="state.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
